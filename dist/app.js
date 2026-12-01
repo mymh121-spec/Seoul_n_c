@@ -5,7 +5,7 @@ const get = id => document.getElementById(id);
 const safe = value => String(value).replace(/[&<>"']/g, character =>
   ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[character]));
 
-function drawMap(scenario, route, nightlifeOnly) {
+function drawMap(scenario, route, nightlifeOnly, venue) {
   const end = nightlifeOnly ? scenario.mid : Math.max(scenario.finish, scenario.mid);
   const path = route.stops.filter(stop => stop.seq >= scenario.start && stop.seq <= end);
   const returnPath = nightlifeOnly ? [] : route.stops.filter(stop => stop.seq >= scenario.returnFrom && stop.seq <= scenario.returnTo);
@@ -17,6 +17,8 @@ function drawMap(scenario, route, nightlifeOnly) {
   const maxX = Math.max(...x), maxY = Math.max(...y);
   const project = ([lon, lat]) => [77 + (lon-minX)/(maxX-minX)*254, 179 - (lat-minY)/(maxY-minY)*128];
   const plot = stop => project([stop.lon, stop.lat]);
+  const pickup = route.stops.find(stop => stop.seq === (scenario.returnFrom || scenario.mid));
+  const dropoff = route.stops.find(stop => stop.seq === scenario.mid);
   const nodes = [[scenario.start, scenario.origin], [scenario.mid, scenario.via]];
   if (!nightlifeOnly) nodes.push([scenario.finish, scenario.zone]);
   const destination = nightlifeOnly ? scenario.via : scenario.zone;
@@ -26,10 +28,10 @@ function drawMap(scenario, route, nightlifeOnly) {
     <g fill="#a4f7d3"><rect x="18" y="16" width="45" height="25" rx="7" fill="#263c3a"/><text x="40.5" y="33" text-anchor="middle" font-size="13" font-weight="700">${scenario.route}</text></g>
     <polyline points="${path.map(plot).join(' ')}" fill="none" stroke="#3f7767" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
     <polyline points="${path.map(plot).join(' ')}" fill="none" stroke="#a4f7d3" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-    ${nightlifeOnly ? `<polyline points="${plot(path.at(-1))} ${project(scenario.viaCoord)}" fill="none" stroke="#ffd17d" stroke-width="2" stroke-dasharray="3 2"/>` : ''}
+    ${nightlifeOnly || venue ? `<polyline points="${plot(dropoff)} ${project(scenario.viaCoord)} ${nightlifeOnly ? '' : plot(pickup)}" fill="none" stroke="#ffd17d" stroke-width="2" stroke-dasharray="3 2"/>` : ''}
     ${returnPath.length ? `<polyline points="${returnPath.map(plot).join(' ')}" fill="none" stroke="#ffd17d" stroke-width="3" stroke-dasharray="4 3"/>` : ''}
     ${nodes.map(([seq,label]) => {
-      const [px,py] = nightlifeOnly && seq === scenario.mid ? project(scenario.viaCoord) : plot(path.find(stop => stop.seq === seq));
+      const [px,py] = (nightlifeOnly || venue) && seq === scenario.mid ? project(scenario.viaCoord) : plot(path.find(stop => stop.seq === seq));
       const anchor = px > 280 ? 'end' : 'start';
       const tx = px + (anchor === 'end' ? -10 : 10);
       return `<circle cx="${px}" cy="${py}" r="6" fill="#131922" stroke="#a4f7d3" stroke-width="3"/><text x="${tx}" y="${py+23}" text-anchor="${anchor}" paint-order="stroke" stroke="#141a22" stroke-width="5" fill="#f4f6fd" font-size="17" font-weight="700">${safe(label)}</text>`;
@@ -39,6 +41,45 @@ function drawMap(scenario, route, nightlifeOnly) {
 
 let currentPlan;
 let activeButton;
+
+const arrivalHours = {open: '안내 영업시간 안', closed: '안내 영업시간 밖', unknown: '영업시간 확인 필요'};
+const stayHours = {open: '선택한 체류 시간 전체가 안내 영업시간에 포함됩니다.',
+  closed: '선택한 시간만큼 머무르면 안내 영업시간을 벗어납니다.',
+  unknown: '이 시간만큼 머물 수 있는지 확인이 필요합니다.'};
+
+function updateVenueChoices(key, scenario, day, time, lodging) {
+  const group = get('venue-choices');
+  const venues = globalThis.NIGHT_VENUES[key];
+  const options = [null, ...venues];
+  get('venue-heading').textContent = scenario.via + (lodging ? '에서 들를 곳' : '에서 갈 곳');
+  if (group.dataset.corridor !== key) {
+    group.innerHTML = options.map(venue => `<label class="venue-choice">
+      <input type="radio" name="venue" value="${venue ? safe(venue.id) : 'station'}" ${venue ? '' : 'checked'}>
+      <span><strong>${safe(venue?.name || scenario.viaPoint)}</strong><small>${safe(venue?.kind || '상권 기준점')}</small>
+      <span class="venue-arrival"></span></span></label>`).join('');
+    group.dataset.corridor = key;
+  }
+  group.querySelectorAll('.venue-arrival').forEach((status, i) => {
+    if (!time) { status.textContent = ''; return; }
+    const venue = options[i];
+    const {nightlife} = planner.plan(data, observations, key, day, time, 0, 'nightlife', venue);
+    status.textContent = nightlife.arrival === null ? '도착 추정 불가'
+      : planner.format(nightlife.arrival) + ' 예상' + (venue ? ' · ' + arrivalHours[nightlife.hoursStatus] : '');
+    status.classList.toggle('unavailable', !!venue && nightlife.hoursStatus === 'closed');
+  });
+  const choice = group.querySelector(':checked').value;
+  const venue = venues.find(item => item.id === choice);
+  get('venue-info').hidden = !venue;
+  if (venue) {
+    const schedule = venue.schedule.map(({label, from, to}) =>
+      `${label} ${from}~${to < from ? '익일 ' : ''}${to}`).join(' / ');
+    get('venue-info').innerHTML = `<strong>${safe(venue.name)}</strong> · ${safe(venue.address)}<br>
+      ${safe(schedule || '영업시간 미확인')} ${safe(venue.note || '')}
+      <a href="${safe(venue.url)}" target="_blank" rel="noopener noreferrer">${safe(venue.source)} 안내</a>
+      · 당일 휴무와 마지막 입장은 현장 확인`;
+  }
+  return venue;
+}
 
 function point(name, coordinates) {
   return `${encodeURIComponent(name)},${coordinates[1]},${coordinates[0]}`;
@@ -64,18 +105,18 @@ function boarding(leg) {
   return leg.board === null ? safe(leg.reason) : `${planner.format(leg.board)} 추정 · 해당 시간대 ${leg.recorded}회 기록`;
 }
 
-function nightlifeCard({scenario, nightlife}) {
+function nightlifeCard({scenario, nightlife, venue}) {
   const {leg, arrival, walkTime} = nightlife;
   return `<article class="option next-zone">
     <div><h2>${safe(scenario.origin)} → ${safe(scenario.via)}</h2>
       <p class="path">${safe(scenario.route)} · ${stopName(leg.from)} 승차 · ${stopName(leg.to)} 하차</p></div>
     ${arrival === null ? `<p class="unavailable">${safe(leg.reason)}</p>` :
       `<div class="zone-action"><p><b>${planner.format(arrival)} 도착 예상</b><br>${safe(scenario.viaPoint)} · 하차 후 도보 약 ${walkTime}분</p>
-       <button type="button" class="select-trip" data-nightlife aria-pressed="false">${safe(scenario.via)}까지 경로 보기</button></div>`}
+       <button type="button" class="select-trip" data-nightlife aria-pressed="false">${safe(venue?.name || scenario.via)}까지 경로 보기</button></div>`}
   </article>`;
 }
 
-function comparisonCard(mode, index, scenario, stay) {
+function comparisonCard(mode, index, scenario, stay, venue) {
   const lead = mode.detour ? mode.firstLeg : mode.options[0].finalLeg;
   const viaArrival = mode.detour && lead.arrive !== null
     ? `<p class="via-stop">${safe(scenario.via)}에서 내리는 시각 <b>${planner.format(lead.arrive)} 예상</b><br>${stopName(lead.to)}</p>` : '';
@@ -88,11 +129,12 @@ function comparisonCard(mode, index, scenario, stay) {
     </li>`;
   }).join('');
   return `<article class="option"><div class="option-head">
-    <h2>${mode.detour ? safe(scenario.via) + '에서 ' + stay + '분 더 보내기' : '지금 숙소로 가기'}</h2>
-    <span class="count">연결 추정 ${mode.reachable}곳</span></div>
+    <h2>${mode.detour ? safe(venue?.name || scenario.via) + '에서 ' + stay + '분 더 보내기' : '지금 숙소로 가기'}</h2>
+    <span class="count">교통 연결 ${mode.reachable}곳</span></div>
     <p class="path">${safe(scenario.origin)} → ${mode.detour ? safe(scenario.via) + ' → ' : ''}${safe(scenario.zone)} · ${safe(scenario.route)}</p>
     <p class="route-detail">첫 승차 <b>${safe(lead.from.name)} ${safe(lead.from.id)}</b><br>${boarding(lead)}</p>
     ${viaArrival}
+    ${mode.detour && venue && mode.leave !== null ? `<p class="stay-note ${mode.stayStatus === 'closed' ? 'unavailable' : ''}">${stayHours[mode.stayStatus]}</p>` : ''}
     <ul class="rows">${rows}</ul></article>`;
 }
 
@@ -123,20 +165,21 @@ function showTrip(button, title, description, steps, footer) {
 }
 
 function openNightlifeTrip(button) {
-  const {scenario, nightlife, time} = currentPlan;
+  const {scenario, nightlife, time, venue} = currentPlan;
   const {leg, walkTime, arrival} = nightlife;
   const steps = [
     startStep(scenario, time, leg.from),
     rideSteps(leg, scenario.route),
     step(planner.format(arrival), safe(scenario.viaPoint) + ' 도착',
-      `역사 대표 좌표까지 도보 약 ${walkTime}분 · ${walkLink(stopPoint(leg.to), point(scenario.viaPoint, scenario.viaCoord))}`),
+      `${venue ? safe(venue.address) + ' · ' + arrivalHours[nightlife.hoursStatus] : '역사 대표 좌표까지'} · 도보 약 ${walkTime}분 · ${walkLink(stopPoint(leg.to), point(scenario.viaPoint, scenario.viaCoord))}`),
   ];
-  showTrip(button, scenario.via + '까지 가는 길', '상권 간 이동', steps,
-    `<button type="button" class="text-button" id="continue-to-hotel">${safe(scenario.via)} 체류 후 숙소 경로 비교</button>`);
+  const destination = venue?.name || scenario.via;
+  showTrip(button, destination + '까지 가는 길', '상권 간 이동', steps,
+    `<button type="button" class="text-button" id="continue-to-hotel">${safe(destination)} 체류 후 숙소 경로 비교</button>`);
 }
 
 function openHotelTrip(button) {
-  const {scenario, modes, time, stay} = currentPlan;
+  const {scenario, modes, time, stay, venue} = currentPlan;
   const mode = modes[Number(button.dataset.mode)];
   const item = mode.options[Number(button.dataset.hotel)];
   const first = mode.firstLeg || item.finalLeg;
@@ -145,9 +188,9 @@ function openHotelTrip(button) {
   const steps = [startStep(scenario, time, first.from)];
   if (mode.detour) {
     steps.push(rideSteps(first, scenario.route));
-    steps.push(step(planner.format(mode.leave - stay), safe(scenario.via) + '에서 ' + stay + '분 머무르기',
-      `하차 정류장에서 ${safe(scenario.viaPoint)}까지 ${walkLink(stopPoint(first.to), via)}`));
-    steps.push(step(planner.format(mode.leave), safe(scenario.via) + ' 출발',
+    steps.push(step(planner.format(mode.leave - stay), safe(venue?.name || scenario.via) + '에서 ' + stay + '분 체류 가정',
+      `하차 정류장에서 ${safe(scenario.viaPoint)}까지 ${walkLink(stopPoint(first.to), via)} ${venue ? stayHours[mode.stayStatus] : ''}`));
+    steps.push(step(planner.format(mode.leave), safe(venue?.name || scenario.via) + ' 출발',
       `${scenario.returnFrom ? '반대 방면' : '같은 방면'} ${stopName(item.finalLeg.from)}에서 다시 타요. ${walkLink(via, stopPoint(item.finalLeg.from))}`));
   }
   steps.push(rideSteps(item.finalLeg, scenario.route));
@@ -160,8 +203,12 @@ function openHotelTrip(button) {
 
 function render() {
   const scenarioKey = get('scenario').value;
-  const scenario = data.scenarios[scenarioKey];
+  const corridor = data.scenarios[scenarioKey];
   const nightlifeOnly = get('goal').value === 'nightlife';
+  const time = get('time').value;
+  const day = get('day').value;
+  const venue = updateVenueChoices(scenarioKey, corridor, day, time, !nightlifeOnly);
+  const scenario = venue ? {...corridor, viaPoint: venue.name, viaCoord: venue.coord} : corridor;
   for (const option of get('scenario').options) {
     const corridor = data.scenarios[option.value];
     option.textContent = corridor.origin + ' → ' + corridor.via + (nightlifeOnly ? '' : '·' + corridor.zone);
@@ -169,7 +216,7 @@ function render() {
   get('stay-control').hidden = nightlifeOnly;
   get('lodging').hidden = nightlifeOnly;
   get('hotel-notice').hidden = nightlifeOnly;
-  drawMap(scenario, data.routes[scenario.route], nightlifeOnly);
+  drawMap(scenario, data.routes[scenario.route], nightlifeOnly, venue);
   if (!nightlifeOnly) {
     get('zone').textContent = scenario.zone;
     get('hotels').innerHTML = scenario.hotels.map(hotel => `<article class="hotel">
@@ -180,16 +227,33 @@ function render() {
   get('trip-body').replaceChildren();
   activeButton = null;
   currentPlan = null;
-  const time = get('time').value;
   if (!time) {
+    document.querySelectorAll('.stay-result').forEach(label => { label.textContent = ''; });
     get('results').innerHTML = '<p class="notice">경로를 보려면 출발 시각을 입력해 주세요.</p>';
     return;
   }
-  const day = get('day').value;
   const stay = Number(document.querySelector('input[name=stay]:checked').value);
-  currentPlan = {...planner.plan(data, observations, scenarioKey, day, time, stay, get('goal').value), time, stay, day};
+  let selectedPlan;
+  if (nightlifeOnly) {
+    selectedPlan = planner.plan(data, observations, scenarioKey, day, time, stay, 'nightlife', venue);
+  } else {
+    for (const radio of document.querySelectorAll('input[name=stay]')) {
+      const minutes = Number(radio.value);
+      const routePlan = planner.plan(data, observations, scenarioKey, day, time, minutes, 'lodging', venue);
+      const detour = routePlan.modes[1];
+      let label = '교통 연결 예상';
+      if (detour.reachable === 0) {
+        label = detour.options.every(item => item.reason.includes('이후 승차 추정 편 없음')) ? '승차 추정 편 없음' : '교통 자료 부족';
+      } else if (venue) {
+        label = {open: '체류 후 연결 예상', closed: '영업시간 밖', unknown: '운영 확인 필요'}[detour.stayStatus];
+      }
+      radio.parentElement.querySelector('.stay-result').textContent = label;
+      if (stay === minutes) selectedPlan = routePlan;
+    }
+  }
+  currentPlan = {...selectedPlan, scenario, venue, time, stay, day};
   get('results').innerHTML = nightlifeOnly ? nightlifeCard(currentPlan)
-    : currentPlan.modes.map((mode, i) => comparisonCard(mode, i, scenario, stay)).join('');
+    : currentPlan.modes.map((mode, i) => comparisonCard(mode, i, scenario, stay, venue)).join('');
 }
 
 get('results').addEventListener('click', event => {
@@ -208,6 +272,7 @@ get('back-to-options').addEventListener('click', () => {
   activeButton?.focus();
 });
 get('goal').addEventListener('change', render);
+get('venue-choices').addEventListener('change', render);
 get('scenario').addEventListener('change', render);
 get('day').addEventListener('change', render);
 get('time').addEventListener('input', render);

@@ -44,11 +44,24 @@
 .zone-action b { color: var(--mint); }
 .unavailable { color: var(--amber); }
 .results + .itinerary[hidden] ~ #sources { margin-top: 24px; }
-@media(min-width:1050px) {
-  .controls:has(#stay-control:not([hidden])) { grid-template-columns: 1fr 1.2fr 1.1fr .75fr 1.1fr; }
-}
+.places, #stay-control { margin: 4px 0 20px; }
+.places legend, #stay-control legend { color: var(--text); font-size: 1.05rem; margin-bottom: 10px; }
+.venue-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; }
+.venue-choice { position: relative; min-width: 0; cursor: pointer; }
+.venue-choice input { position: absolute; left: 12px; top: 14px; margin: 0; accent-color: var(--mint); }
+.venue-choice > span { display: grid; gap: 4px; height: 100%; padding: 10px 10px 10px 33px; border: 1px solid var(--line); border-radius: 10px; }
+.venue-choice input:checked + span { border-color: var(--mint); background: #1d352e; }
+.venue-choice input:focus-visible + span { outline: 2px solid var(--mint); outline-offset: 2px; }
+.venue-choice small, .venue-info, .stay-note { font-size: .875rem; color: var(--muted); line-height: 1.55; }
+.venue-arrival { color: var(--mint); font-size: .875rem; }
+.venue-arrival.unavailable, .stay-note.unavailable { color: var(--amber); }
+.venue-info { margin-top: 9px; }.venue-info strong { color: var(--text); }
+#stay-control { max-width: 620px; }
+#stay-control .segments span { gap: 3px; }
+.stay-result { text-align: center; font-size: .8rem; color: var(--muted); white-space: normal; }
 @media(max-width:760px) {
   .next-zone, .zone-action { align-items: flex-start; flex-direction: column; gap: 12px; }
+  .venue-choices { grid-template-columns: 1fr 1fr; }
 }
 @media(max-width:530px) {
   .rows .row-note { grid-column: 1 / -1; }

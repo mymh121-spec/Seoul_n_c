@@ -11,6 +11,41 @@
   const walk = (a, b) => Math.ceil(meters(a, b) * 1.25 / 70);
   const stop = (route, seq) => route.stops.find(entry => entry.seq === seq);
 
+  function clockMinute(time) {
+    const [hour, minute] = time.split(':').map(Number);
+    return hour * 60 + minute;
+  }
+
+  function visitStatus(hours, day, arrival, duration = 0) {
+    if (!hours || arrival === null) return 'unknown';
+    const weekday = new Date(Date.UTC(+day.slice(0, 4), +day.slice(4, 6) - 1, +day.slice(6))).getUTCDay();
+    const end = arrival + Math.max(duration, 1);
+    const openingWindows = [];
+    const unknownWindows = [];
+    // A previous evening's opening hours may extend past midnight.
+    for (let offset = Math.floor(arrival / 1440) - 1; offset <= Math.floor((end - 1) / 1440); offset++) {
+      const midnight = offset * 1440;
+      const schedule = hours[(weekday + offset + 7) % 7];
+      if (!Array.isArray(schedule)) {
+        unknownWindows.push([midnight, midnight + 2 * 1440]);
+        continue;
+      }
+      for (const [startTime, endTime] of schedule) {
+        const start = clockMinute(startTime);
+        const close = clockMinute(endTime);
+        openingWindows.push([midnight + start, midnight + close + (close < start ? 1440 : 0)]);
+      }
+    }
+
+    let status = 'open';
+    for (let minute = arrival; minute < end; minute++) {
+      if (openingWindows.some(([open, close]) => open <= minute && minute < close)) continue;
+      if (!unknownWindows.some(([start, limit]) => start <= minute && minute < limit)) return 'closed';
+      status = 'unknown';
+    }
+    return status;
+  }
+
   function planningDay(observations, day, minute) {
     const offset = Math.floor(minute / 1440);
     if (offset === 0) return observations[day];
@@ -57,21 +92,23 @@
     return {from, to, board, recorded, arrive, reason:''};
   }
 
-  function plan(data, observations, key, day, time, stay, goal = 'lodging') {
+  function plan(data, observations, key, day, time, stay, goal = 'lodging', venue = null) {
     const scenario = data.scenarios[key];
     const route = data.routes[scenario.route];
-    const [hours, minutes] = time.split(':').map(Number);
-    const departure = hours * 60 + minutes;
+    const departure = clockMinute(time);
     // Noon separates consecutive nights. All legs share the night the user selected.
-    const nightEndHour = hours < 12 ? 12 : 36;
+    const nightEndHour = departure < 12 * 60 ? 12 : 36;
     const ride = (from, to, start, pickup) => leg(route, scenario.route, observations, day, from, to, start, pickup, nightEndHour);
     const intermediate = ride(scenario.start, scenario.mid, departure, scenario.originCoord);
-    const walkTime = walk(coord(intermediate.to), scenario.viaCoord);
+    const destination = venue?.coord ?? scenario.viaCoord;
+    const walkTime = walk(coord(intermediate.to), destination);
+    const arrival = intermediate.arrive === null ? null : intermediate.arrive + walkTime;
     const nightlife = {
       leg: intermediate,
       walkTime,
-      arrival: intermediate.arrive === null ? null : intermediate.arrive + walkTime,
+      arrival: venue && arrival !== null ? Math.ceil(arrival) : arrival,
     };
+    nightlife.hoursStatus = visitStatus(venue?.hours, day, nightlife.arrival);
     if (goal === 'nightlife') return {scenario, route, nightlife, modes: []};
     const leave = nightlife.arrival === null ? null : nightlife.arrival + stay;
     const modes = [false, true].map(detour => {
@@ -79,7 +116,7 @@
       const finish = detour && scenario.returnTo ? scenario.returnTo : scenario.finish;
       const near = detour && scenario.returnTo ? finish : scenario.near;
       const start = detour ? leave : departure;
-      const pickup = detour ? scenario.viaCoord : scenario.originCoord;
+      const pickup = detour ? destination : scenario.originCoord;
       const options = scenario.hotels.map(hotel => {
         const to = [near, finish].reduce((closest, seq) =>
           meters(hotel.coord, coord(stop(route, seq))) < meters(hotel.coord, coord(stop(route, closest))) ? seq : closest);
@@ -88,7 +125,8 @@
         const arrival = finalLeg.arrive === null ? null : finalLeg.arrive + walkTime;
         return {hotel, finalLeg, arrival, walkTime, reason:finalLeg.reason};
       });
-      return {detour, options, reachable:options.filter(item => item.arrival !== null).length, firstLeg:detour ? intermediate : null, leave};
+      const stayStatus = detour ? visitStatus(venue?.hours, day, nightlife.arrival, stay) : 'unknown';
+      return {detour, options, reachable:options.filter(item => item.arrival !== null).length, firstLeg:detour ? intermediate : null, leave, stayStatus};
     });
     return {scenario, route, nightlife, modes};
   }

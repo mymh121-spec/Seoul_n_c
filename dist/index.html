@@ -7,7 +7,7 @@
 <title>서울의 다음 밤</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Crect%20width='32'%20height='32'%20rx='7'%20fill='%23a4f7d3'/%3E%3Cpath%20d='M9%2024V8l14%2016V8'%20fill='none'%20stroke='%23122820'%20stroke-width='3'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
-<script defer src="data.js"></script><script defer src="observations.js"></script><script defer src="planner.js"></script><script defer src="app.js"></script>
+<script defer src="data.js"></script><script defer src="observations.js"></script><script defer src="venues.js"></script><script defer src="planner.js"></script><script defer src="app.js"></script>
 </head>
 <body>
 <header class="top"><div class="wrap brand"><span class="mark">N</span><strong>서울의 다음 밤</strong><a href="#sources">사용한 데이터</a></div></header>
@@ -21,9 +21,17 @@
   <label>출발 구간<select id="scenario"><option value="west">이태원 → 홍대·신촌</option><option value="south">건대 → 강남·가산</option></select></label>
   <label>운행 기록 날짜<select id="day"><option value="20261120">11월 20일 금요일</option><option value="20261121" selected>11월 21일 토요일</option><option value="20261122">11월 22일 일요일</option></select></label>
   <label>출발 시각<input type="time" id="time" value="01:30" required></label>
-  <fieldset id="stay-control" hidden><legend>들르는 곳에서 머무는 시간</legend><div class="segments"><label><input type="radio" name="stay" value="30" checked><span>30분</span></label><label><input type="radio" name="stay" value="60"><span>60분</span></label><label><input type="radio" name="stay" value="90"><span>90분</span></label></div></fieldset>
 </section>
 <div class="notice"><strong>2026년 11월 운행 기록 재현</strong> 승차 시각은 정류소의 시간대별 운행 횟수로 추정합니다. <span id="hotel-notice" hidden>숙소의 새벽 입실과 빈방은 예약 전에 확인하세요.</span></div>
+<fieldset class="places"><legend id="venue-heading">갈 장소</legend>
+  <div id="venue-choices" class="venue-choices"></div>
+  <p id="venue-info" class="venue-info" hidden></p>
+</fieldset>
+<fieldset id="stay-control" hidden><legend>숙소로 가기 전 머무는 시간</legend><div class="segments">
+  <label><input type="radio" name="stay" value="30" checked><span>30분<small class="stay-result"></small></span></label>
+  <label><input type="radio" name="stay" value="60"><span>60분<small class="stay-result"></small></span></label>
+  <label><input type="radio" name="stay" value="90"><span>90분<small class="stay-result"></small></span></label>
+</div></fieldset>
 <section class="results" aria-label="이동 경로" aria-live="polite" id="results"></section>
 <section id="itinerary" class="itinerary" aria-labelledby="trip-title" hidden>
   <div class="section-title"><h2 id="trip-title" tabindex="-1">선택한 경로</h2><button type="button" id="back-to-options" class="text-button">검색 결과로 돌아가기</button></div>
@@ -35,6 +43,7 @@
 <li><a href="https://data.seoul.go.kr/dataList/OA-1095/L/1/datasetView.do">서울시 버스 노선별 정류소 정보</a>에서 2026년 11월 2일 기준 N61·N72의 정류소 이름, 번호, 순서, 좌표를 사용했습니다.</li>
 <li>다음 상권에서 내린 뒤 걷는 목적지는 <a href="https://t-data.seoul.go.kr/dataprovide/trafficdataviewfile.do?data_id=36">서울시 교통정책지원시스템(TAIMS) 지하철역 좌표정보</a>에 있는 홍대입구역과 강남역의 2호선 역사 대표 좌표입니다. 지도에는 역 일대로 표시합니다. 이 자료는 저작권자표시(BY) 조건으로 제공됩니다.</li>
 <li><a href="https://data.seoul.go.kr/dataList/OA-16044/A/1/datasetView.do">서울시 숙박업 인허가</a>에서 2026년 12월 1일 조회한 영업 중 숙소의 이름, 주소, 좌표를 사용했습니다.</li>
+<li>장소를 선택하면 운영시간 출처를 볼 수 있습니다. 2026년 12월 1일 확인한 정규 운영시간과 11월 교통 기록을 같은 요일에 맞춰 비교합니다. 당일 휴무, 마지막 입장, 공연 편성은 매장에서 확인하세요. 장생건강원과 주신당 강남의 위치는 <a href="https://data.seoul.go.kr/dataList/OA-18674/A/1/datasetView.do">강남구 일반음식점 인허가</a>에 등록된 좌표를 위경도로 변환했습니다.</li>
 <li>11월 20~22일 <a href="https://data.seoul.go.kr/dataList/OA-21220/S/1/datasetView.do">정류소별 운행 횟수</a>를 이용했습니다. 해당 시간의 운행 횟수를 한 시간 안에 고르게 배치해 승차시각을 추정합니다. 실제 출발·막차 시각은 집계에 포함되지 않습니다.</li>
 <li>버스 이동시간은 서울시 <a href="https://data.seoul.go.kr/dataList/OA-21217/S/1/datasetView.do">정류장 구간별 평균 운행시간</a>을 합산합니다. 해당 시간대 기록이 없는 구간에는 같은 날 공개된 구간 일평균을 씁니다. 도보는 직선거리 기반 추정치이며 실제 길은 카카오맵에서 확인할 수 있습니다.</li>
 </ul></div></details>

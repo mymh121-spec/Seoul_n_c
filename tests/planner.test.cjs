@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 
 require('../dist/data.js');
 require('../dist/observations.js');
+require('../dist/venues.js');
 require('../dist/planner.js');
 
 const {plan, format} = globalThis.NIGHT_PLANNER;
@@ -12,6 +13,65 @@ const routes = globalThis.NIGHT_DATA;
 function compare(day, time, stay = 30, records = observations) {
   return plan(routes, records, 'west', day, time, stay).modes;
 }
+
+test('제비다방에 01:22 도착하면 30분은 영업시간에 들고 60분은 마감을 넘긴다', () => {
+  const venue = globalThis.NIGHT_VENUES.west.find(place => place.id === 'jebi');
+  for (const [duration, expected] of [[30, 'open'], [60, 'closed']]) {
+    const {nightlife, modes} = plan(routes, observations, 'west', '20261121', '00:25', duration, 'lodging', venue);
+    assert.equal(format(nightlife.arrival), '01:22');
+    assert.equal(nightlife.hoursStatus, 'open');
+    assert.equal(modes[1].stayStatus, expected);
+    assert.ok(modes[1].reachable > 0);
+  }
+});
+
+function fromItaewon(hours, {stay = 30, day = '20261121', time = '01:30', coord = routes.scenarios.west.viaCoord} = {}) {
+  return plan(routes, observations, 'west', day, time, stay, 'lodging', {coord, hours});
+}
+
+test('선택 장소를 하차 후 목적지와 체류 후 재승차 출발지에 모두 반영한다', () => {
+  const venue = fromItaewon(null, {coord: [126.909, 37.5499]});
+  const station = fromItaewon(null);
+  assert.equal(venue.nightlife.walkTime, 29);
+  assert.equal(venue.nightlife.arrival, 162);
+  assert.equal(venue.modes[1].leave, 192);
+  assert.equal(format(venue.modes[1].options[0].finalLeg.board), '04:30');
+  assert.equal(format(station.modes[1].options[0].finalLeg.board), '03:30');
+  assert.equal(venue.modes[0].options[0].arrival, station.modes[0].options[0].arrival);
+});
+
+test('금요일 영업이 토요일 새벽까지 이어지면 마감 시각까지 머물 수 있다', () => {
+  const hours = {5: [['18:00', '02:45']], 6: []};
+  const visit = fromItaewon(hours);
+  assert.equal(visit.nightlife.arrival, 135);
+  assert.equal(visit.nightlife.hoursStatus, 'open');
+  assert.equal(visit.modes[1].leave, 165);
+  assert.equal(visit.modes[1].stayStatus, 'open');
+  const late = fromItaewon(hours, {stay: 31});
+  assert.equal(late.nightlife.hoursStatus, 'open');
+  assert.equal(late.modes[1].stayStatus, 'closed');
+  assert.ok(late.modes[1].reachable > 0);
+  assert.equal(fromItaewon({5: [['18:00', '02:15']], 6: []}).nightlife.hoursStatus, 'closed');
+});
+
+test('운영일 자료의 누락과 공개된 휴무를 구분한다', () => {
+  assert.equal(fromItaewon(null).nightlife.hoursStatus, 'unknown');
+  assert.equal(fromItaewon({6: []}).nightlife.hoursStatus, 'unknown');
+  assert.equal(fromItaewon({5: [], 6: []}).nightlife.hoursStatus, 'closed');
+  assert.equal(fromItaewon({6: [['02:00', '03:00']]}).nightlife.hoursStatus, 'open');
+  assert.equal(fromItaewon({5: [], 6: []}, {day: '20261122', time: '23:55'}).nightlife.hoursStatus, 'unknown');
+});
+
+test('다음 날 도착에는 실제 도착일 요일을 적용하고 주말의 자정 경계를 잇는다', () => {
+  const visit = fromItaewon({6: [['23:30', '02:30']], 0: []}, {time: '23:55'});
+  assert.ok(visit.nightlife.arrival >= 1440);
+  assert.equal(visit.nightlife.hoursStatus, 'open');
+  assert.equal(visit.modes[1].stayStatus, 'open');
+  const continuous = {5: [], 6: [['02:00', '24:00']], 0: [['00:00', '01:00']]};
+  assert.equal(fromItaewon(continuous, {stay: 22 * 60}).modes[1].stayStatus, 'open');
+  continuous[6] = [['02:00', '15:00'], ['15:05', '24:00']];
+  assert.equal(fromItaewon(continuous, {stay: 22 * 60}).modes[1].stayStatus, 'closed');
+});
 
 test('다른 상권을 목적지로 고르면 숙소 목록 없이도 경로가 완성된다', () => {
   const data = structuredClone(routes);
