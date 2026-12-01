@@ -82,3 +82,24 @@ test('가산 디지털단지오거리 실제 하차 정류소에서 허가 숙�
   assert.ok(matches.some(item => item.distance > 500));
   assert.ok(new Set(matches.map(item => item.hotel.id)).size === matches.length);
 });
+
+test('숙소 유형과 객실 형태는 별개이며 유형별 결과 합과 거리 순서를 유지한다', () => {
+  require('../dist/lodging-index.js');
+  const {filterLodgings, nearbyLodgings} = globalThis.NIGHT_RADIUS;
+  const stop = centers['가산디지털단지'].stops.find(visit => visit.id === '17389');
+  const matches = nearbyLodgings(stop, globalThis.NIGHT_LODGINGS, radiusMeters);
+  const groups = ['private', 'guest', 'unknown'].map(kind => filterLodgings(matches, kind));
+  assert.equal(groups.flat().length, matches.length);
+  for (const [i, list] of groups.entries()) {
+    assert.ok(list.length > 0);
+    assert.ok(list.every((item, index) => !index || item.distance >= list[index - 1].distance));
+    assert.ok(list.every(item => item.hotel.stayKind === ['private', 'guest', 'unknown'][i]));
+  }
+  assert.ok(groups[0].some(item => item.hotel.name === '에이치호텔'));
+  assert.ok(groups[1].some(item => item.hotel.name === '가리봉 호스텔'));
+  const guesthouse = globalThis.NIGHT_LODGINGS.find(hotel => hotel.name === '서울뷰');
+  assert.equal(guesthouse.stayKind, 'guest');
+  assert.match(guesthouse.rooms, /개인실.*도미토리/);
+  assert.match(guesthouse.facilities, /라운지/);
+  assert.match(guesthouse.facilityUrl, /^https:/);
+});

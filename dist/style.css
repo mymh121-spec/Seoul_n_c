@@ -82,6 +82,12 @@
 #near-stops li { color: var(--muted); font-size: .875rem; }
 #near-lodging label { display: grid; gap: 6px; max-width: 32rem; margin-top: 12px; }
 #near-lodging select { width: 100%; min-width: 0; }
+#near-kind-control[hidden] { display: none; }
+#after-options label { display: grid; gap: 5px; max-width: 32rem; margin: 10px 0; }
+#after-options .near-meta { margin-bottom: 10px; }
+#near-lodging label.common-space, #after-options label.common-space { display: flex; align-items: center; gap: 7px; font-size: .9rem; }
+#near-lodging label.common-space[hidden], #after-options label.common-space[hidden] { display: none; }
+.common-space input { accent-color: var(--mint); }
 .near-hotel-list { padding: 0; list-style: none; }
 .near-hotel-list li { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .near-hotel-list small { display: block; color: var(--muted); }

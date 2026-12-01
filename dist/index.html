@@ -7,15 +7,45 @@
 <title>서울의 다음 밤</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Crect%20width='32'%20height='32'%20rx='7'%20fill='%23a4f7d3'/%3E%3Cpath%20d='M9%2024V8l14%2016V8'%20fill='none'%20stroke='%23122820'%20stroke-width='3'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="meet.css">
 <script defer src="data.js"></script><script defer src="observations.js"></script><script defer src="venues.js"></script><script defer src="planner.js"></script><script defer src="stop-index.js"></script><script defer src="nearby.js"></script><script defer src="app.js"></script>
+<script defer src="meet-places.js"></script><script defer src="meet-routes.js"></script><script defer src="meet-ui.js"></script><script defer src="after-meeting.js"></script>
 </head>
 <body>
 <header class="top"><div class="wrap brand"><span class="mark">N</span><strong>서울의 다음 밤</strong><a href="#sources">사용한 데이터</a></div></header>
 <main class="wrap">
 <section class="hero">
-  <div><p class="kicker">서울 심야 이동 시연</p><h1>오늘 밤,<br>한 곳 더 들를까?</h1><p class="intro">다음 동네까지 가는 N버스를 찾아보세요. 숙소로 갈 때는 지금 출발할 때와 한 곳 더 들렀다 갈 때의 도착 시각을 비교할 수 있어요.</p></div>
+  <div><p class="kicker">서울 심야 이동 시연</p><h1>오늘 밤,<br>한 곳 더 들를까?</h1><p class="intro">N버스에서 내려 잠깐 합류할 모임을 찾고, 끝나면 다음 동네나 숙소까지 가는 길을 확인하세요.</p><a class="meet-jump" href="#meetups">합류할 모임 찾기</a></div>
   <div class="map"><div id="map"></div><p>녹색은 N버스 구간, 노란 점선은 도보 연결입니다.</p></div>
 </section>
+<section class="meet-panel" id="meetups" aria-labelledby="meet-heading">
+  <div class="meet-heading"><div><h2 id="meet-heading">잠깐 같이 놀 사람</h2><p>다른 동네에서는 N버스를 타고, 이미 근처라면 걸어서 합류하세요. 하차 정류소나 출발 상권에서 1km 안에 있고 시작 시간에 맞는 모임을 찾아요.</p></div>
+    <div class="meet-modes" role="group" aria-label="모임 종류"><button type="button" id="meet-demo" aria-pressed="true">연습 모임</button><button type="button" id="meet-live" aria-pressed="false">실제 모집</button></div>
+  </div>
+  <p id="meet-mode-note" class="meet-note">연습용 참가자와 11월 21일 운행 기록으로 체험합니다. 새로고침하면 연습 기록이 초기화됩니다.</p>
+  <div class="meet-filters">
+    <label>내 출발 상권<select id="meet-origin"></select></label>
+    <label>출발 일시 (한국시간)<input type="datetime-local" id="meet-depart" required value="2026-11-21T01:30"></label>
+  </div>
+  <p class="meet-hint" id="meet-model-note">도착 예상은 2026년 11월 21일 토요일 운행 기록을 기준으로 계산합니다.</p>
+  <div class="meet-toolbar"><label><input type="checkbox" id="meet-all"> 다른 출발지의 모집도 보기</label><button type="button" class="text-button" id="meet-refresh" hidden>목록 새로고침</button></div>
+  <p id="meet-status" role="status" aria-live="polite"></p>
+  <a id="meet-signin" href="/signin-with-chatgpt?return_to=%2F%23meetups" target="_top" hidden>로그인하고 참여하기</a>
+  <div id="meet-list" class="meet-list"></div>
+  <section id="meet-own" hidden aria-labelledby="meet-own-title"><h3 id="meet-own-title">내 모임</h3><div class="meet-list" id="meet-own-list"></div></section>
+  <div id="meet-recent" hidden></div>
+  <details id="meet-create"><summary id="meet-create-summary">연습 모임 만들기</summary>
+    <form id="meet-form"><div class="meet-presets" id="meet-presets" role="group" aria-label="활동과 장소 예시"></div><div class="meet-form-grid">
+      <label>함께할 활동<input id="meet-title" type="text" minlength="2" maxlength="60" placeholder="예: 홍대 밤거리 40분 같이 걷기" required></label>
+      <label>만나는 장소<select id="meet-place" required></select></label>
+      <label>시작 일시 (한국시간)<input id="meet-start" type="datetime-local" required></label>
+      <label>소요 시간 (분)<input id="meet-duration" type="number" min="10" max="180" step="1" value="40" required></label>
+      <label>나를 포함한 정원 (명)<input id="meet-capacity" type="number" min="2" max="12" step="1" value="3" required></label>
+    </div>
+    <p id="meet-place-note" class="meet-hint"></p><button type="submit" class="meet-primary" id="meet-submit">연습 모임 만들기</button></form>
+  </details>
+</section>
+<section id="after-meeting" class="nearby" hidden aria-live="polite" tabindex="-1"></section>
 <section class="nearby" aria-labelledby="nearby-heading">
   <h2 id="nearby-heading">상권 1km 안에서 타고 내리는 N버스</h2>
   <p class="nearby-intro">두 상권의 대표역에서 각각 직선 1km 이내인 정류소를 찾아 한 번에 가는 노선을 보여줍니다.</p>
@@ -24,7 +54,10 @@
   <details id="near-details"><summary>두 상권의 반경 안 정류소 전체 보기</summary><div id="near-stops"></div></details>
   <details id="near-lodging"><summary>하차 정류소에서 1km 안에 있는 숙소 보기</summary>
     <label>도착 상권의 하차 정류소<select id="lodging-stop"></select></label>
-    <p class="near-meta">서울시 인허가상 영업 중인 호텔·여관·여인숙을 가까운 순서로 보여줍니다. 새벽 입실과 빈방은 숙소에서 확인하세요.</p>
+    <div id="near-kind-control" class="lodging-filter" hidden><label>찾는 숙소 유형<select id="near-kind" data-lodging-kind></select></label>
+      <label class="common-space" hidden><input type="checkbox" id="near-common" data-lodging-common>공용 공간이 확인된 숙소만</label>
+    </div>
+    <p class="near-meta">서울시 인허가 자료로 유형을 구분해 가까운 순서로 보여줍니다. 개인실·도미토리, 공용 공간 이용, 새벽 입실과 빈방은 숙소에 확인하세요.</p>
     <div id="near-hotels" aria-live="polite"></div>
     <button type="button" id="more-near-hotels" class="text-button" hidden>숙소 더 보기</button>
   </details>
@@ -63,7 +96,7 @@
 <li><a href="https://data.seoul.go.kr/dataList/OA-1095/L/1/datasetView.do">서울시 버스 노선별 정류소 정보</a>에서 2026년 11월 2일 기준 올빼미버스의 정류소 이름, 번호, 순서, 좌표를 사용했습니다. 1km 검색은 두 상권 대표역과 정류소 사이의 직선거리 기준입니다. 실제 도보 거리와 소요시간은 길찾기에서 확인할 수 있습니다.</li>
 <li>같은 버스가 회차하기 전 타고 내릴 수 있는지 <a href="https://t-data.seoul.go.kr/dataprovide/trafficdataviewfile.do?data_id=54">서울시 노선 부가정보의 회차 정류장</a>과 노선 순서로 확인했습니다.</li>
 <li>역 일대는 <a href="https://t-data.seoul.go.kr/dataprovide/trafficdataviewfile.do?data_id=36">서울시 교통정책지원시스템(TAIMS) 지하철역 좌표정보</a>의 대표 좌표 등을 기준으로 안내합니다. TAIMS 자료는 저작권자표시(BY) 조건으로 제공됩니다.</li>
-<li><a href="https://data.seoul.go.kr/dataList/OA-16044/S/1/datasetView.do">서울시 숙박업 인허가</a>에서 2026년 12월 1일 조회한 이름, 주소, 좌표를 사용했습니다. 정류소 반경 검색에는 좌표가 있고 영업 중으로 등록된 일반호텔, 관광호텔, 여관, 여인숙 2,297곳이 포함됩니다. 도착 시각을 비교하는 시연 구간에서는 선별한 숙소 21곳을 다룹니다.</li>
+<li>2026년 12월 1일 조회한 <a href="https://data.seoul.go.kr/dataList/OA-16044/S/1/datasetView.do">서울시 숙박업 인허가</a>와 <a href="https://data.seoul.go.kr/dataList/OA-16043/S/1/datasetView.do">서울시 관광숙박업 인허가</a>를 결합해 반경 검색에 숙소 2,757곳의 이름, 주소, 좌표를 사용했습니다. 숙소 유형에는 분류 근거와 등록 업종을 함께 표시합니다. 도착 시각을 비교하는 시연 구간에서는 선별한 숙소 21곳을 다룹니다.</li>
 <li>장소를 선택하면 운영시간 출처를 볼 수 있습니다. 2026년 12월 1일 확인한 정규 운영시간과 11월 교통 기록을 같은 요일에 맞춰 비교합니다. 당일 휴무, 마지막 입장, 공연 편성은 매장에서 확인하세요. 장생건강원과 주신당 강남의 위치는 <a href="https://data.seoul.go.kr/dataList/OA-18674/A/1/datasetView.do">강남구 일반음식점 인허가</a>에 등록된 좌표를 위경도로 변환했습니다.</li>
 <li>11월 20~22일 <a href="https://data.seoul.go.kr/dataList/OA-21220/S/1/datasetView.do">정류소별 운행 횟수</a>를 이용했습니다. 해당 시간의 운행 횟수를 한 시간 안에 고르게 배치해 승차시각을 추정합니다. 실제 출발·막차 시각은 집계에 포함되지 않습니다.</li>
 <li>버스 이동시간은 서울시 <a href="https://data.seoul.go.kr/dataList/OA-21217/S/1/datasetView.do">정류장 구간별 평균 운행시간</a>을 합산합니다. 해당 시간대 기록이 없는 구간에는 같은 날 공개된 구간 일평균을 씁니다. 도보는 직선거리 기반 추정치이며 실제 길은 카카오맵에서 확인할 수 있습니다.</li>

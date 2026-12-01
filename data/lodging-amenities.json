@@ -1,0 +1,30 @@
+[
+  {
+    "permitId": "3010000-201-2003-00035",
+    "name": "서울뷰",
+    "verifiedKind": "guest",
+    "rooms": "개인실, 도미토리",
+    "facilities": "공용 주방 라운지, 티룸",
+    "facilityUrl": "https://seoulview.com/main.php"
+  },
+  {
+    "permitId": "3130000-201-2018-00008",
+    "name": "클레오",
+    "rooms": "더블룸, 트윈룸, 트리플룸",
+    "facilityUrl": "https://hostelcleo.wixsite.com/hostelcleo"
+  },
+  {
+    "permitId": "3130000-201-2026-00008",
+    "name": "K-그랜드 호스텔 신촌",
+    "rooms": "전용 욕실을 갖춘 개별 객실",
+    "facilities": "프런트 라운지",
+    "facilityUrl": "https://sinchon.kgrandhostel.co.kr/"
+  },
+  {
+    "permitId": "3000000-201-2020-00022",
+    "name": "호스텔 하루",
+    "rooms": "개인실, 침대 단위 도미토리",
+    "facilities": "공용 라운지(10·11층)",
+    "facilityUrl": "https://www.hostelharu.com/dormitory"
+  }
+]

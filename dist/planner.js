@@ -145,5 +145,5 @@
     return prepare(data, observations, key, day, time)(stay, goal, venue);
   }
 
-  globalThis.NIGHT_PLANNER = {plan, prepare, format, walk};
+  globalThis.NIGHT_PLANNER = {plan, prepare, format, walk, leg, visitStatus};
 })();

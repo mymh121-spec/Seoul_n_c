@@ -44,5 +44,19 @@
       .sort((a, b) => a.distance - b.distance || a.hotel.name.localeCompare(b.hotel.name, 'ko'));
   }
 
-  globalThis.NIGHT_RADIUS = {distanceMeters, uniqueStops, directPairs, nearbyLodgings};
+  const lodgingKinds = Object.freeze({all:'전체 숙소', private:'호텔·모텔', guest:'게스트하우스·호스텔', unknown:'유형 미확인'});
+  function kindOfLodging(hotel) {
+    return ['private','guest'].includes(hotel.stayKind) ? hotel.stayKind : 'unknown';
+  }
+  function filterLodgings(matches, kind, commonSpaceOnly = false) {
+    if (kind === 'all') return matches;
+    return matches.filter(({hotel}) => {
+      if (kindOfLodging(hotel) !== kind) return false;
+      if (kind !== 'guest' || !commonSpaceOnly) return true;
+      return typeof hotel.facilities === 'string' && hotel.facilities.trim().length > 0 &&
+        typeof hotel.facilityUrl === 'string' && hotel.facilityUrl.startsWith('https://');
+    });
+  }
+
+  globalThis.NIGHT_RADIUS = {distanceMeters, uniqueStops, directPairs, nearbyLodgings, lodgingKinds, kindOfLodging, filterLodgings};
 })();

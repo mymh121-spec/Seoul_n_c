@@ -335,8 +335,15 @@ function nearStopList(center, stops) {
 
 let lodgingDataPromise;
 let nearbyHotelCount = 8;
-let nearbyHotelMatches = [];
+let nearbyHotelMatches;
 let selectedLodgingStop;
+let preferredLodgingKind = 'all';
+let commonSpaceOnly = false;
+try {
+  const previous = sessionStorage.getItem('night.lodging.kind');
+  if (Object.hasOwn(radius.lodgingKinds, previous)) preferredLodgingKind = previous;
+  commonSpaceOnly = sessionStorage.getItem('night.lodging.common') === 'true';
+} catch { /* Current-page preferences also work without browser storage. */ }
 
 function loadLodgings() {
   if (!lodgingDataPromise) {
@@ -355,22 +362,55 @@ function loadLodgings() {
   return lodgingDataPromise;
 }
 
+function updateLodgingFilter(select, matches) {
+  const counts = {all:matches.length, private:0, guest:0, unknown:0};
+  for (const {hotel} of matches) counts[radius.kindOfLodging(hotel)]++;
+  const kinds = Object.keys(counts).filter(kind => kind !== 'unknown' || counts.unknown > 0 || preferredLodgingKind === 'unknown');
+  select.replaceChildren(...kinds.map(kind => new Option(radius.lodgingKinds[kind] + ' (' + counts[kind] + '곳)', kind)));
+  select.value = preferredLodgingKind;
+  const checkbox = select.closest('.lodging-filter').querySelector('[data-lodging-common]');
+  checkbox.closest('label').hidden = preferredLodgingKind !== 'guest';
+  checkbox.checked = commonSpaceOnly;
+}
+
+function lodgingResults(matches, limit, fromName, fromPoint) {
+  const verifiedCommon = preferredLodgingKind === 'guest' && commonSpaceOnly;
+  const filtered = radius.filterLodgings(matches, preferredLodgingKind, verifiedCommon);
+  const visible = filtered.slice(0, limit);
+  const kindLabel = radius.lodgingKinds[preferredLodgingKind] + (verifiedCommon ? ' · 공용 공간 확인' : '');
+  const count = `<p><strong>${safe(fromName)}에서 직선 1km 이내 · ${safe(kindLabel)} ${filtered.length}곳</strong></p>`;
+  const entries = visible.map(({hotel, distance}) => {
+    const category = radius.lodgingKinds[radius.kindOfLodging(hotel)];
+    const evidence = hotel.stayEvidence || '숙소 유형을 확인할 자료 없음';
+    const features = [hotel.rooms, hotel.facilities].filter(value => typeof value === 'string' && value.trim());
+    const source = typeof hotel.facilityUrl === 'string' && hotel.facilityUrl.startsWith('https://')
+      ? ` · <a href="${safe(hotel.facilityUrl)}" target="_blank" rel="noopener noreferrer">시설 안내</a>` : '';
+    return `<li><div><b>${safe(hotel.name)}</b> · ${Math.round(distance)}m
+      <small>${safe(category)} · ${safe(evidence)} · 등록 업종 ${safe(hotel.type)}</small>
+      <small>${safe(hotel.addr)}</small>${features.length ? '<small>' + safe(features.join(' · ')) + source + '</small>' : ''}</div>${walkLink(fromPoint, point(hotel.name, hotel.coord))}</li>`;
+  });
+  const empty = verifiedCommon ? '이 위치에서 1km 이내에 공용 공간이 확인된 숙소가 없어요. 선택을 풀면 다른 게스트하우스·호스텔도 볼 수 있습니다.' : matches.length
+    ? '선택한 유형의 숙소가 없습니다. 다른 유형이나 전체 숙소를 선택하세요.'
+    : '이 위치에서 직선 1km 이내에 좌표로 확인된 숙소가 없습니다.';
+  return {html:count + (entries.length ? '<ul class="near-hotel-list">' + entries.join('') + '</ul>' : '<p>' + empty + '</p>'),
+    hasMore:visible.length < filtered.length};
+}
+
 function showNearbyHotels() {
-  const visible = nearbyHotelMatches.slice(0, nearbyHotelCount);
-  const stop = selectedLodgingStop;
-  get('near-hotels').innerHTML = visible.length
-    ? `<p><strong>${safe(stop.name)}에서 직선 1km 이내 · 숙소 ${nearbyHotelMatches.length}곳</strong></p>
-       <ul class="near-hotel-list">${visible.map(({hotel, distance}) => `<li><div><b>${safe(hotel.name)}</b> · ${Math.round(distance)}m
-       <small>${safe(hotel.type)} · ${safe(hotel.addr)}</small></div>${walkLink(stopPoint(stop), point(hotel.name, hotel.coord))}</li>`).join('')}</ul>`
-    : '<p>이 정류소에서 직선 1km 이내에 좌표로 확인된 숙소가 없습니다.</p>';
-  get('more-near-hotels').hidden = visible.length >= nearbyHotelMatches.length;
+  updateLodgingFilter(get('near-kind'), nearbyHotelMatches);
+  get('near-kind-control').hidden = false;
+  const result = lodgingResults(nearbyHotelMatches, nearbyHotelCount, selectedLodgingStop.name, stopPoint(selectedLodgingStop));
+  get('near-hotels').innerHTML = result.html;
+  get('more-near-hotels').hidden = !result.hasMore;
 }
 
 async function updateNearbyHotels() {
   const destination = stopIndex.centers[get('near-destination').value];
   const stop = destination.stops.find(item => item.id === get('lodging-stop').value);
   selectedLodgingStop = stop;
+  nearbyHotelMatches = undefined;
   nearbyHotelCount = 8;
+  get('near-kind-control').hidden = true;
   get('more-near-hotels').hidden = true;
   if (!get('near-lodging').open) return;
   if (!stop) {
@@ -422,6 +462,21 @@ get('near-destination').value = '홍대입구';
 get('near-origin').addEventListener('change', renderNearby);
 get('near-destination').addEventListener('change', renderNearby);
 get('near-lodging').addEventListener('toggle', updateNearbyHotels);
+document.addEventListener('change', event => {
+  if (event.target.matches('select[data-lodging-kind]')) {
+    if (!Object.hasOwn(radius.lodgingKinds, event.target.value)) return;
+    preferredLodgingKind = event.target.value;
+  } else if (event.target.matches('input[data-lodging-common]')) {
+    commonSpaceOnly = event.target.checked;
+  } else return;
+  try {
+    sessionStorage.setItem('night.lodging.kind', preferredLodgingKind);
+    sessionStorage.setItem('night.lodging.common', String(commonSpaceOnly));
+  } catch { /* Optional browser storage. */ }
+  nearbyHotelCount = 8;
+  if (nearbyHotelMatches && selectedLodgingStop && get('near-lodging').open) showNearbyHotels();
+  document.dispatchEvent(new Event('night:lodging-kind'));
+});
 get('lodging-stop').addEventListener('change', updateNearbyHotels);
 get('more-near-hotels').addEventListener('click', () => { nearbyHotelCount += 8; showNearbyHotels(); });
 get('include-outside').addEventListener('change', () => { updateCoverage(); render(); });
