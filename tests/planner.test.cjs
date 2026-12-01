@@ -14,6 +14,40 @@ function compare(day, time, stay = 30, records = observations) {
   return plan(routes, records, 'west', day, time, stay).modes;
 }
 
+test('압구정로데오에서 강남과 건대는 서로 다른 방면 정류소를 사용한다', () => {
+  const expectations = [
+    ['apgujeong-rodeo', '23169', 25, '22167', '02:38'],
+    ['apgujeong-rodeo-konkuk', '23168', 27, '05217', '02:20'],
+  ];
+  for (const [key, fromId, walk, toId, time] of expectations) {
+    const {scenario, nightlife} = plan(routes, observations, key, '20261121', '01:30', 30, 'nightlife');
+    const {from, to} = nightlife.leg;
+    assert.equal(from.id, fromId);
+    assert.equal(globalThis.NIGHT_PLANNER.walk(scenario.originCoord, [from.lon, from.lat]), walk);
+    assert.equal(to.id, toId);
+    assert.equal(format(nightlife.arrival), time);
+  }
+});
+
+test('구로디지털단지에서 가산 숙소로 가는 경로에는 재승차가 없다', () => {
+  const {nightlife, modes} = plan(routes, observations, 'guro-digital-gasan', '20261121', '01:30', 60);
+  assert.equal(nightlife, null);
+  assert.equal(modes.length, 1);
+  const hotel = modes[0].options.find(item => item.hotel.name === '가산 H호텔');
+  assert.equal(hotel.finalLeg.from.id, '21114');
+  assert.equal(hotel.finalLeg.to.id, '17389');
+  assert.equal(format(hotel.arrival), '01:52');
+});
+
+test('같은 출발 조건의 장소와 체류 선택을 바꿔도 공통 N버스 구간은 재사용한다', () => {
+  const calculate = globalThis.NIGHT_PLANNER.prepare(routes, observations, 'sinsa-gangnam', '20261121', '01:30');
+  const a = calculate(30, 'lodging', globalThis.NIGHT_VENUES.south[0]);
+  const b = calculate(90, 'lodging', globalThis.NIGHT_VENUES.south[1]);
+  assert.strictEqual(a.nightlife.leg, b.nightlife.leg);
+  assert.strictEqual(a.modes[0].options[0].finalLeg, b.modes[0].options[0].finalLeg);
+  assert.notEqual(a.nightlife.arrival, b.nightlife.arrival);
+});
+
 test('제비다방에 01:22 도착하면 30분은 영업시간에 들고 60분은 마감을 넘긴다', () => {
   const venue = globalThis.NIGHT_VENUES.west.find(place => place.id === 'jebi');
   for (const [duration, expected] of [[30, 'open'], [60, 'closed']]) {

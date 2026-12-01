@@ -53,10 +53,9 @@
     return observations[date.toISOString().slice(0, 10).replaceAll('-', '')];
   }
 
-  function leg(route, name, observations, day, fromSeq, toSeq, departure, pickup, nightEndHour) {
+  function leg(route, name, observations, day, fromSeq, toSeq, ready, nightEndHour) {
     const stops = route.stops.filter(entry => entry.seq >= fromSeq && entry.seq <= toSeq);
     const from = stops[0], to = stops.at(-1);
-    const ready = departure + walk(pickup, coord(from));
     const firstHour = Math.floor(ready / 60);
     let board = null;
     let recorded = 0;
@@ -92,26 +91,37 @@
     return {from, to, board, recorded, arrive, reason:''};
   }
 
-  function plan(data, observations, key, day, time, stay, goal = 'lodging', venue = null) {
+  function prepare(data, observations, key, day, time) {
     const scenario = data.scenarios[key];
     const route = data.routes[scenario.route];
     const departure = clockMinute(time);
     // Noon separates consecutive nights. All legs share the night the user selected.
     const nightEndHour = departure < 12 * 60 ? 12 : 36;
-    const ride = (from, to, start, pickup) => leg(route, scenario.route, observations, day, from, to, start, pickup, nightEndHour);
-    const intermediate = ride(scenario.start, scenario.mid, departure, scenario.originCoord);
+    const rides = new Map();
+    function ride(from, to, start, pickup) {
+      const ready = start + walk(pickup, coord(stop(route, from)));
+      const id = `${from}/${to}/${ready}`;
+      if (!rides.has(id)) rides.set(id, leg(route, scenario.route, observations, day, from, to, ready, nightEndHour));
+      return rides.get(id);
+    }
+    const intermediate = scenario.lodgingOnly ? null : ride(scenario.start, scenario.mid, departure, scenario.originCoord);
+    return (stay, goal = 'lodging', venue = null) =>
+      planDestination(scenario, route, departure, day, ride, intermediate, stay, goal, venue);
+  }
+
+  function planDestination(scenario, route, departure, day, ride, intermediate, stay, goal, venue) {
     const destination = venue?.coord ?? scenario.viaCoord;
-    const walkTime = walk(coord(intermediate.to), destination);
-    const arrival = intermediate.arrive === null ? null : intermediate.arrive + walkTime;
-    const nightlife = {
-      leg: intermediate,
-      walkTime,
-      arrival: venue && arrival !== null ? Math.ceil(arrival) : arrival,
-    };
-    nightlife.hoursStatus = visitStatus(venue?.hours, day, nightlife.arrival);
+    let nightlife = null;
+    if (intermediate) {
+      const walkTime = walk(coord(intermediate.to), destination);
+      let arrival = intermediate.arrive === null ? null : intermediate.arrive + walkTime;
+      if (venue && arrival !== null) arrival = Math.ceil(arrival);
+      nightlife = {leg: intermediate, walkTime, arrival, hoursStatus: visitStatus(venue?.hours, day, arrival)};
+    }
     if (goal === 'nightlife') return {scenario, route, nightlife, modes: []};
-    const leave = nightlife.arrival === null ? null : nightlife.arrival + stay;
-    const modes = [false, true].map(detour => {
+    const leave = nightlife?.arrival == null ? null : nightlife.arrival + stay;
+    const choices = scenario.lodgingOnly ? [false] : [false, true];
+    const modes = choices.map(detour => {
       const from = detour ? scenario.returnFrom || scenario.mid : scenario.start;
       const finish = detour && scenario.returnTo ? scenario.returnTo : scenario.finish;
       const near = detour && scenario.returnTo ? finish : scenario.near;
@@ -131,5 +141,9 @@
     return {scenario, route, nightlife, modes};
   }
 
-  globalThis.NIGHT_PLANNER = {plan, format};
+  function plan(data, observations, key, day, time, stay, goal, venue) {
+    return prepare(data, observations, key, day, time)(stay, goal, venue);
+  }
+
+  globalThis.NIGHT_PLANNER = {plan, prepare, format, walk};
 })();

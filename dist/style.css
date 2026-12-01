@@ -56,6 +56,16 @@
 .venue-arrival { color: var(--mint); font-size: .875rem; }
 .venue-arrival.unavailable, .stay-note.unavailable { color: var(--amber); }
 .venue-info { margin-top: 9px; }.venue-info strong { color: var(--text); }
+#coverage { margin: 0 0 14px; }
+#coverage p, .access-note { font-size: .9rem; line-height: 1.6; }
+#coverage p { margin: 10px 0; color: var(--muted); }
+.table-scroll { overflow-x: auto; }
+#coverage table { width: 100%; border-collapse: collapse; font-size: .875rem; }
+#coverage th, #coverage td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--line); }
+#coverage th { color: var(--text); }
+#coverage td small { color: var(--muted); }
+.table-link { border: 0; background: transparent; color: var(--mint); text-decoration: underline; padding: 4px 0; cursor: pointer; }
+.access-note { margin: 12px 0 0; border-left: 3px solid var(--amber); padding: 4px 12px; }
 #stay-control { max-width: 620px; }
 #stay-control .segments span { gap: 3px; }
 .stay-result { text-align: center; font-size: .8rem; color: var(--muted); white-space: normal; }
