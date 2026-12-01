@@ -64,6 +64,30 @@
 #coverage th, #coverage td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--line); }
 #coverage th { color: var(--text); }
 #coverage td small { color: var(--muted); }
+.nearby { padding: 18px; margin: 0 0 24px; border: 1px solid var(--line); border-radius: 15px; }
+.nearby h2 { font-size: 1.25rem; }
+.nearby-intro, .near-meta, #near-stops p { color: var(--muted); font-size: .875rem; line-height: 1.6; }
+.nearby-intro { margin: 6px 0 14px; }
+.nearby-inputs { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+.nearby-inputs label { display: grid; gap: 4px; font-size: .875rem; font-weight: 700; }
+#near-results { margin: 12px 0; line-height: 1.6; }
+.near-routes { list-style: none; padding: 0; margin: 6px 0; }
+.near-routes li { padding: 9px 0; display: grid; grid-template-columns: 3em 1fr; gap: 8px; border-top: 1px solid var(--line); }
+.near-routes li > b { color: var(--mint); }
+.near-routes div > small { display: block; color: var(--muted); font-size: .875rem; }
+#near-details { margin: 8px 0 0; }
+#near-stops { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(220px,100%),1fr)); gap: 14px; margin-top: 12px; }
+#near-stops h3 { font-size: 1rem; }
+#near-stops ul { padding-left: 18px; max-height: 16rem; overflow: auto; }
+#near-stops li { color: var(--muted); font-size: .875rem; }
+#near-lodging label { display: grid; gap: 6px; max-width: 32rem; margin-top: 12px; }
+#near-lodging select { width: 100%; min-width: 0; }
+.near-hotel-list { padding: 0; list-style: none; }
+.near-hotel-list li { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.near-hotel-list small { display: block; color: var(--muted); }
+.near-hotel-list a { white-space: nowrap; }
+.outside-option { display: flex; align-items: center; gap: 6px; margin: 0 0 12px; color: var(--muted); font-size: .875rem; }
+.outside-option input { accent-color: var(--mint); }
 .table-link { border: 0; background: transparent; color: var(--mint); text-decoration: underline; padding: 4px 0; cursor: pointer; }
 .access-note { margin: 12px 0 0; border-left: 3px solid var(--amber); padding: 4px 12px; }
 #stay-control { max-width: 620px; }

@@ -1,6 +1,8 @@
 const data = globalThis.NIGHT_DATA;
 const observations = globalThis.NIGHT_OBSERVATIONS;
 const planner = globalThis.NIGHT_PLANNER;
+const stopIndex = globalThis.NIGHT_STOP_INDEX;
+const radius = globalThis.NIGHT_RADIUS;
 const get = id => document.getElementById(id);
 const safe = value => String(value).replace(/[&<>"']/g, character =>
   ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[character]));
@@ -293,18 +295,136 @@ get('day').addEventListener('change', render);
 get('time').addEventListener('input', render);
 document.querySelectorAll('input[name=stay]').forEach(control => control.addEventListener('change', render));
 
-for (const [key, scenario] of Object.entries(data.scenarios)) {
-  const destination = scenario.lodgingOnly ? scenario.zone + ' 숙소 직행' : scenario.via + ' · ' + scenario.zone;
-  get('scenario').add(new Option(`${scenario.origin} → ${destination} (${scenario.route})`, key));
-}
-get('coverage-rows').innerHTML = Object.entries(data.scenarios).map(([key, scenario]) => {
+const coverage = Object.entries(data.scenarios).map(([key, scenario]) => {
   const from = data.routes[scenario.route].stops.find(stop => stop.seq === scenario.start);
-  const walk = planner.walk(scenario.originCoord, [from.lon, from.lat]);
-  const button = (goal, label) => `<button type="button" class="table-link" data-key="${safe(key)}" data-goal="${goal}">${safe(label)}</button>`;
-  return `<tr><th scope="row">${safe(scenario.origin)}</th><td>약 ${walk}분<br>${stopName(from)}</td>
-    <td>${safe(scenario.route)}</td><td>${scenario.lodgingOnly ? '숙소 직행' : button('nightlife', scenario.via)}</td>
-    <td>${button('lodging', scenario.zone)}<br><small>${safe(scenario.hotels.map(h => h.name).join(', '))}</small></td></tr>`;
-}).join('');
+  const coord = [from.lon, from.lat];
+  const distance = radius.distanceMeters(scenario.originCoord, coord);
+  const mid = data.routes[scenario.route].stops.find(stop => stop.seq === scenario.mid);
+  const exitDistance = radius.distanceMeters(scenario.viaCoord, [mid.lon, mid.lat]);
+  const outside = distance > stopIndex.radiusMeters || (!scenario.lodgingOnly && exitDistance > stopIndex.radiusMeters);
+  return {key, scenario, from, distance, outside, walk: planner.walk(scenario.originCoord, coord)};
+});
+
+function updateCoverage(preferred = get('scenario').value) {
+  const shown = coverage.filter(row => !row.outside || get('include-outside').checked);
+  get('scenario').replaceChildren();
+  for (const {key, scenario, outside} of shown) {
+    const destination = scenario.lodgingOnly ? scenario.zone + ' 숙소 직행' : scenario.via + ' · ' + scenario.zone;
+    const suffix = outside ? ', 1km 밖 도보' : '';
+    get('scenario').add(new Option(`${scenario.origin} → ${destination} (${scenario.route}${suffix})`, key));
+  }
+  if (shown.some(row => row.key === preferred)) get('scenario').value = preferred;
+  get('coverage-rows').innerHTML = shown.map(({key, scenario, from, distance, walk}) => {
+    const button = (goal, label) => `<button type="button" class="table-link" data-key="${safe(key)}" data-goal="${goal}">${safe(label)}</button>`;
+    return `<tr><th scope="row">${safe(scenario.origin)}</th><td>직선 ${Math.round(distance)}m · 도보 약 ${walk}분<br>${stopName(from)}</td>
+      <td>${safe(scenario.route)}</td><td>${scenario.lodgingOnly ? '숙소 직행' : button('nightlife', scenario.via)}</td>
+      <td>${button('lodging', scenario.zone)}<br><small>${safe(scenario.hotels.map(h => h.name).join(', '))}</small></td></tr>`;
+  }).join('');
+}
+
+function centerLabel(center) {
+  return center.line ? `${center.name} (${center.line})` : center.name;
+}
+
+function nearStopList(center, stops) {
+  const entries = stops.map(({stop, routes}) =>
+    `<li><b>${safe(stop.name)}</b> ${safe(stop.id)} · ${Math.round(stop.distance)}m · ${safe([...routes].join(', '))}</li>`).join('');
+  return `<section><h3>${safe(centerLabel(center))} · ${stops.length}곳</h3>
+    ${entries ? `<ul>${entries}</ul>` : '<p>반경 안에 N버스 정류소가 없습니다.</p>'}</section>`;
+}
+
+let lodgingDataPromise;
+let nearbyHotelCount = 8;
+let nearbyHotelMatches = [];
+let selectedLodgingStop;
+
+function loadLodgings() {
+  if (!lodgingDataPromise) {
+    lodgingDataPromise = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = 'lodging-index.js';
+      script.onload = () => resolve(globalThis.NIGHT_LODGINGS);
+      script.onerror = () => {
+        script.remove();
+        lodgingDataPromise = undefined;
+        reject(new Error('lodging-index.js'));
+      };
+      document.head.append(script);
+    });
+  }
+  return lodgingDataPromise;
+}
+
+function showNearbyHotels() {
+  const visible = nearbyHotelMatches.slice(0, nearbyHotelCount);
+  const stop = selectedLodgingStop;
+  get('near-hotels').innerHTML = visible.length
+    ? `<p><strong>${safe(stop.name)}에서 직선 1km 이내 · 숙소 ${nearbyHotelMatches.length}곳</strong></p>
+       <ul class="near-hotel-list">${visible.map(({hotel, distance}) => `<li><div><b>${safe(hotel.name)}</b> · ${Math.round(distance)}m
+       <small>${safe(hotel.type)} · ${safe(hotel.addr)}</small></div>${walkLink(stopPoint(stop), point(hotel.name, hotel.coord))}</li>`).join('')}</ul>`
+    : '<p>이 정류소에서 직선 1km 이내에 좌표로 확인된 숙소가 없습니다.</p>';
+  get('more-near-hotels').hidden = visible.length >= nearbyHotelMatches.length;
+}
+
+async function updateNearbyHotels() {
+  const destination = stopIndex.centers[get('near-destination').value];
+  const stop = destination.stops.find(item => item.id === get('lodging-stop').value);
+  selectedLodgingStop = stop;
+  nearbyHotelCount = 8;
+  get('more-near-hotels').hidden = true;
+  if (!get('near-lodging').open) return;
+  if (!stop) {
+    get('near-hotels').textContent = '이 상권의 1km 반경 안에서 선택할 N버스 정류소가 없습니다.';
+    return;
+  }
+  get('near-hotels').textContent = '숙소를 찾고 있습니다…';
+  try {
+    const lodgings = await loadLodgings();
+    if (stop !== selectedLodgingStop) return;
+    nearbyHotelMatches = radius.nearbyLodgings(stop, lodgings, stopIndex.radiusMeters);
+    showNearbyHotels();
+  } catch {
+    if (stop === selectedLodgingStop) get('near-hotels').textContent = '숙소 자료를 불러오지 못했습니다. 이 항목을 닫았다가 다시 열어 주세요.';
+  }
+}
+
+function renderNearby() {
+  const origin = stopIndex.centers[get('near-origin').value];
+  const destination = stopIndex.centers[get('near-destination').value];
+  const starts = radius.uniqueStops(origin);
+  const ends = radius.uniqueStops(destination);
+  const routes = radius.directPairs(origin, destination);
+  let message = '';
+  if (origin === destination) message = '다른 도착 상권을 고르면 직통 후보를 볼 수 있습니다.';
+  else if (!starts.length || !ends.length) {
+    const missing = [!starts.length && origin.name, !ends.length && destination.name].filter(Boolean);
+    message = missing.join(', ') + ' 기준 1km 안에 N버스 정류소가 없습니다.';
+  } else if (!routes.length) message = '양쪽에 정류소가 있지만 같은 방면으로 순서대로 지나는 직통 후보가 없습니다.';
+  get('near-results').innerHTML = `<p><strong>출발 정류소 ${starts.length}곳 · 도착 정류소 ${ends.length}곳</strong></p>` +
+    (message ? `<p>${safe(message)}</p>` : `<ul class="near-routes">${routes.map(({from, to}) =>
+      `<li><b>${safe(from.route)}</b><div>${stopName(from)} 승차 → ${stopName(to)} 하차
+      <small>${safe(stopIndex.directionNames[from.route][from.direction])} 방면 · 출발역에서 ${Math.round(from.distance)}m · 도착역까지 ${Math.round(to.distance)}m (직선)</small>
+      <small>출발역에서 ${walkLink(point(origin.name, origin.coord), stopPoint(from))} · 도착역까지 ${walkLink(stopPoint(to), point(destination.name, destination.coord))}</small></div></li>`).join('')}</ul>
+      <p class="near-meta">같은 노선·방면에서 양끝 직선거리 합이 가장 짧은 정류소 쌍입니다. 아래 시연 구간에서는 과거 운행 기록으로 추정한 승차 시각도 볼 수 있습니다.</p>`);
+  get('near-stops').innerHTML = nearStopList(origin, starts) + (origin === destination ? '' : nearStopList(destination, ends));
+  const stopSelect = get('lodging-stop');
+  stopSelect.replaceChildren(...ends.map(({stop, routes}) => new Option(`${stop.name} (${stop.id}) · ${[...routes].join(', ')}`, stop.id)));
+  stopSelect.disabled = !ends.length;
+  if (routes.length) stopSelect.value = routes[0].to.id;
+  updateNearbyHotels();
+}
+
+for (const [key, center] of Object.entries(stopIndex.centers)) {
+  for (const id of ['near-origin', 'near-destination']) get(id).add(new Option(centerLabel(center), key));
+}
+get('near-origin').value = '구로';
+get('near-destination').value = '홍대입구';
+get('near-origin').addEventListener('change', renderNearby);
+get('near-destination').addEventListener('change', renderNearby);
+get('near-lodging').addEventListener('toggle', updateNearbyHotels);
+get('lodging-stop').addEventListener('change', updateNearbyHotels);
+get('more-near-hotels').addEventListener('click', () => { nearbyHotelCount += 8; showNearbyHotels(); });
+get('include-outside').addEventListener('change', () => { updateCoverage(); render(); });
 get('coverage-rows').addEventListener('click', event => {
   const button = event.target.closest('button[data-key]');
   if (!button) return;
@@ -314,4 +434,6 @@ get('coverage-rows').addEventListener('click', event => {
   render();
   get('scenario').focus();
 });
+updateCoverage();
+renderNearby();
 render();

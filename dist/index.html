@@ -7,7 +7,7 @@
 <title>서울의 다음 밤</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Crect%20width='32'%20height='32'%20rx='7'%20fill='%23a4f7d3'/%3E%3Cpath%20d='M9%2024V8l14%2016V8'%20fill='none'%20stroke='%23122820'%20stroke-width='3'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
-<script defer src="data.js"></script><script defer src="observations.js"></script><script defer src="venues.js"></script><script defer src="planner.js"></script><script defer src="app.js"></script>
+<script defer src="data.js"></script><script defer src="observations.js"></script><script defer src="venues.js"></script><script defer src="planner.js"></script><script defer src="stop-index.js"></script><script defer src="nearby.js"></script><script defer src="app.js"></script>
 </head>
 <body>
 <header class="top"><div class="wrap brand"><span class="mark">N</span><strong>서울의 다음 밤</strong><a href="#sources">사용한 데이터</a></div></header>
@@ -16,6 +16,21 @@
   <div><p class="kicker">서울 심야 이동 시연</p><h1>오늘 밤,<br>한 곳 더 들를까?</h1><p class="intro">다음 동네까지 가는 N버스를 찾아보세요. 숙소로 갈 때는 지금 출발할 때와 한 곳 더 들렀다 갈 때의 도착 시각을 비교할 수 있어요.</p></div>
   <div class="map"><div id="map"></div><p>녹색은 N버스 구간, 노란 점선은 도보 연결입니다.</p></div>
 </section>
+<section class="nearby" aria-labelledby="nearby-heading">
+  <h2 id="nearby-heading">상권 1km 안에서 타고 내리는 N버스</h2>
+  <p class="nearby-intro">두 상권의 대표역에서 각각 직선 1km 이내인 정류소를 찾아 한 번에 가는 노선을 보여줍니다.</p>
+  <div class="nearby-inputs"><label>출발 상권<select id="near-origin"></select></label><label>도착 상권<select id="near-destination"></select></label></div>
+  <div id="near-results" aria-live="polite"></div>
+  <details id="near-details"><summary>두 상권의 반경 안 정류소 전체 보기</summary><div id="near-stops"></div></details>
+  <details id="near-lodging"><summary>하차 정류소에서 1km 안에 있는 숙소 보기</summary>
+    <label>도착 상권의 하차 정류소<select id="lodging-stop"></select></label>
+    <p class="near-meta">서울시 인허가상 영업 중인 호텔·여관·여인숙을 가까운 순서로 보여줍니다. 새벽 입실과 빈방은 숙소에서 확인하세요.</p>
+    <div id="near-hotels" aria-live="polite"></div>
+    <button type="button" id="more-near-hotels" class="text-button" hidden>숙소 더 보기</button>
+  </details>
+</section>
+<div class="section-title"><h2>시간과 숙소까지 비교하기</h2></div>
+<label class="outside-option"><input id="include-outside" type="checkbox"> 상권에서 정류소까지 직선 1km를 넘는 도보 대안도 보기</label>
 <details id="coverage"><summary>출발지별 N버스와 숙소 한눈에 보기</summary>
   <p>출발 기준점에서 승차 정류소까지의 도보 추정 시간을 포함합니다. 상권이나 숙소를 누르면 선택한 시각으로 해당 경로를 계산합니다.</p>
   <div class="table-scroll"><table><thead><tr><th>출발지</th><th>첫 도보와 승차 정류소</th><th>노선</th><th>더 놀 곳</th><th>숙박 상권과 숙소 예시</th></tr></thead><tbody id="coverage-rows"></tbody></table></div>
@@ -45,9 +60,10 @@
 <section id="lodging" class="lodging" aria-labelledby="lodging-title" hidden><div class="section-title"><h2 id="lodging-title">숙소 후보</h2><span id="zone"></span></div><div id="hotels" class="hotels"></div></section>
 <details id="sources"><summary>데이터 출처와 예상시간 계산 방식</summary><div>
 <ul>
-<li><a href="https://data.seoul.go.kr/dataList/OA-1095/L/1/datasetView.do">서울시 버스 노선별 정류소 정보</a>에서 2026년 11월 2일 기준 노선별 정류소 이름, 번호, 순서, 좌표를 사용했습니다. 긴 도보 접근이 필요한 출발지는 각 구간에 표시합니다.</li>
+<li><a href="https://data.seoul.go.kr/dataList/OA-1095/L/1/datasetView.do">서울시 버스 노선별 정류소 정보</a>에서 2026년 11월 2일 기준 올빼미버스의 정류소 이름, 번호, 순서, 좌표를 사용했습니다. 1km 검색은 두 상권 대표역과 정류소 사이의 직선거리 기준입니다. 실제 도보 거리와 소요시간은 길찾기에서 확인할 수 있습니다.</li>
+<li>같은 버스가 회차하기 전 타고 내릴 수 있는지 <a href="https://t-data.seoul.go.kr/dataprovide/trafficdataviewfile.do?data_id=54">서울시 노선 부가정보의 회차 정류장</a>과 노선 순서로 확인했습니다.</li>
 <li>역 일대는 <a href="https://t-data.seoul.go.kr/dataprovide/trafficdataviewfile.do?data_id=36">서울시 교통정책지원시스템(TAIMS) 지하철역 좌표정보</a>의 대표 좌표 등을 기준으로 안내합니다. TAIMS 자료는 저작권자표시(BY) 조건으로 제공됩니다.</li>
-<li><a href="https://data.seoul.go.kr/dataList/OA-16044/A/1/datasetView.do">서울시 숙박업 인허가</a>에서 2026년 12월 1일 조회한 영업 중 숙소의 이름, 주소, 좌표를 사용했습니다. 숙소 이름을 고르면 방면별 하차 정류소와 마지막 도보 길을 볼 수 있습니다.</li>
+<li><a href="https://data.seoul.go.kr/dataList/OA-16044/S/1/datasetView.do">서울시 숙박업 인허가</a>에서 2026년 12월 1일 조회한 이름, 주소, 좌표를 사용했습니다. 정류소 반경 검색에는 좌표가 있고 영업 중으로 등록된 일반호텔, 관광호텔, 여관, 여인숙 2,297곳이 포함됩니다. 도착 시각을 비교하는 시연 구간에서는 선별한 숙소 21곳을 다룹니다.</li>
 <li>장소를 선택하면 운영시간 출처를 볼 수 있습니다. 2026년 12월 1일 확인한 정규 운영시간과 11월 교통 기록을 같은 요일에 맞춰 비교합니다. 당일 휴무, 마지막 입장, 공연 편성은 매장에서 확인하세요. 장생건강원과 주신당 강남의 위치는 <a href="https://data.seoul.go.kr/dataList/OA-18674/A/1/datasetView.do">강남구 일반음식점 인허가</a>에 등록된 좌표를 위경도로 변환했습니다.</li>
 <li>11월 20~22일 <a href="https://data.seoul.go.kr/dataList/OA-21220/S/1/datasetView.do">정류소별 운행 횟수</a>를 이용했습니다. 해당 시간의 운행 횟수를 한 시간 안에 고르게 배치해 승차시각을 추정합니다. 실제 출발·막차 시각은 집계에 포함되지 않습니다.</li>
 <li>버스 이동시간은 서울시 <a href="https://data.seoul.go.kr/dataList/OA-21217/S/1/datasetView.do">정류장 구간별 평균 운행시간</a>을 합산합니다. 해당 시간대 기록이 없는 구간에는 같은 날 공개된 구간 일평균을 씁니다. 도보는 직선거리 기반 추정치이며 실제 길은 카카오맵에서 확인할 수 있습니다.</li>
