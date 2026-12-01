@@ -37,6 +37,19 @@
 .steps small { font-size: .85rem; }
 .check-in { border-top: 1px solid var(--line); padding-top: 12px; }
 .check-in strong { color: var(--amber); }
+.next-zone { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.next-zone .path { margin-bottom: 0; line-height: 1.6; }
+.zone-action { display: flex; align-items: center; gap: 16px; }
+.zone-action p, .unavailable { font-size: .9rem; }
+.zone-action b { color: var(--mint); }
+.unavailable { color: var(--amber); }
+.results + .itinerary[hidden] ~ #sources { margin-top: 24px; }
+@media(min-width:1050px) {
+  .controls:has(#stay-control:not([hidden])) { grid-template-columns: 1fr 1.2fr 1.1fr .75fr 1.1fr; }
+}
+@media(max-width:760px) {
+  .next-zone, .zone-action { align-items: flex-start; flex-direction: column; gap: 12px; }
+}
 @media(max-width:530px) {
   .rows .row-note { grid-column: 1 / -1; }
   .select-trip { grid-column: 1 / -1; justify-self: start; }
